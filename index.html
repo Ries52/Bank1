@@ -1,0 +1,1449 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>3-Stufen-Quiz (Führerschein-Style)</title>
+  <style>
+    :root{
+      --fs: 13px; /* alles Schriftgröße 13 */
+      --bg: #0b1020;
+      --card: #121a33;
+      --muted: #9fb0ff;
+      --text: #eef1ff;
+      --good: #39d98a;
+      --bad: #ff5c7a;
+      --accent: #7c9cff;
+      --border: rgba(255,255,255,.12);
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      font-size: var(--fs);
+      background: radial-gradient(1200px 700px at 20% 10%, #17224d 0%, var(--bg) 60%);
+      color: var(--text);
+      padding: 18px;
+    }
+    .wrap{max-width: 980px; margin: 0 auto;}
+    h1{font-size: calc(var(--fs) * 1.6); margin: 0 0 10px;}
+    p{margin: 6px 0; color: rgba(238,241,255,.9)}
+    .grid{
+      display:grid;
+      grid-template-columns: 1.2fr .8fr;
+      gap: 14px;
+    }
+    @media (max-width: 860px){
+      .grid{grid-template-columns: 1fr;}
+    }
+    .card{
+      background: rgba(18,26,51,.92);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      box-shadow: 0 14px 40px rgba(0,0,0,.35);
+    }
+    .row{display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+    .btn{
+      font-size: var(--fs);
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,.06);
+      color: var(--text);
+      cursor:pointer;
+      user-select:none;
+    }
+    .btn:hover{background: rgba(255,255,255,.10)}
+    .btn.primary{
+      background: rgba(124,156,255,.22);
+      border-color: rgba(124,156,255,.5);
+    }
+    .btn.danger{
+      background: rgba(255,92,122,.18);
+      border-color: rgba(255,92,122,.45);
+    }
+    .btn:disabled{opacity:.65; cursor:not-allowed}
+    .pill{
+      padding: 6px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,.05);
+      color: rgba(238,241,255,.95);
+      font-size: var(--fs);
+    }
+    .pill strong{color: var(--accent)}
+    .question{
+      font-size: calc(var(--fs) * 1.15);
+      line-height: 1.35;
+      margin: 10px 0 10px;
+    }
+    .answers{
+      display:grid;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    /* .answer wird jetzt als <label> genutzt */
+    .answer{
+      text-align:left;
+      width:100%;
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,.05);
+      color: var(--text);
+      cursor:pointer;
+      font-size: var(--fs);
+    }
+    .answer:hover{background: rgba(255,255,255,.09)}
+    .answer.good{
+      border-color: rgba(57,217,138,.6);
+      background: rgba(57,217,138,.12);
+    }
+    .answer.bad{
+      border-color: rgba(255,92,122,.65);
+      background: rgba(255,92,122,.14);
+    }
+    .muted{color: rgba(238,241,255,.75)}
+    .divider{height:1px;background:var(--border); margin: 12px 0;}
+    .small{font-size: calc(var(--fs) * .95); color: rgba(238,241,255,.75)}
+    code{font-size: var(--fs); color: #d7ddff}
+    .kpi{
+      display:grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .kpi .box{
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      background: rgba(255,255,255,.04);
+    }
+    .box .n{font-size: calc(var(--fs) * 1.3); font-weight: 700}
+    .box .t{color: rgba(238,241,255,.78)}
+    .notice{
+      padding: 10px 12px;
+      border-radius: 12px;
+      border: 1px dashed rgba(124,156,255,.55);
+      background: rgba(124,156,255,.10);
+      color: rgba(238,241,255,.92);
+      margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <h1>3-Stufen-Quiz</h1>
+  <p class="muted">
+    Regeln: Richtig → Stufe 3→2→1. Falsch → 1→2, 2→3, 3 bleibt 3. Pro Modus kommen nur Fragen dieser Stufe.
+  </p>
+
+  <div class="grid">
+    <div class="card">
+      <div class="row">
+        <span class="pill">Aktiver Modus: <strong id="activeStageLabel">–</strong></span>
+        <span class="pill">Fragen in Modus: <strong id="poolCount">0</strong></span>
+        <span class="pill">Gesamt: <strong id="totalCount">0</strong></span>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="row">
+        <button class="btn primary" id="btnStage3">Stufe 3 üben</button>
+        <button class="btn primary" id="btnStage2">Stufe 2 üben</button>
+        <button class="btn primary" id="btnStage1">Stufe 1 üben</button>
+        <button class="btn" id="btnNext">Nächste Frage</button>
+      </div>
+
+      <div id="quizArea" style="margin-top:12px;">
+        <div class="notice">
+          Wähle oben eine Stufe (3/2/1), um zu starten.
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="row" style="justify-content:space-between;">
+        <strong>Status</strong>
+        <button class="btn danger" id="btnReset">Alles zurücksetzen</button>
+      </div>
+
+      <div class="kpi">
+        <div class="box">
+          <div class="n" id="countS3">0</div>
+          <div class="t">in Stufe 3</div>
+        </div>
+        <div class="box">
+          <div class="n" id="countS2">0</div>
+          <div class="t">in Stufe 2</div>
+        </div>
+        <div class="box">
+          <div class="n" id="countS1">0</div>
+          <div class="t">in Stufe 1</div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="small">
+        <div><strong>Fragen bearbeiten:</strong> im Array <code>QUESTIONS</code> im Script.</div>
+        <div class="divider"></div>
+        <div><strong>Speicherung:</strong> automatisch im Browser (localStorage).</div>
+        <div class="divider"></div>
+        <div><strong>Tipp:</strong> Jede Frage braucht eine eindeutige <code>id</code>.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  /************************************************************
+   * 1) HIER EDITIERST DU DEINE FRAGEN
+   * - id muss eindeutig sein
+   * - correct ist ein Array der richtigen Indizes in "options"
+   ************************************************************/
+// Voll ausgeschriebenes QUESTIONS-Array (✅ = richtige Antwort(en))
+// Hinweis: Indizes beginnen bei 0 (erste Option = 0)
+
+
+const QUESTIONS = [
+  {
+    id: "abf_01_abfertigung_neu_beginn",
+    text: "1) Ab wann gilt die Abfertigung neu?",
+    options: [
+      "01.01.2003",
+      "01.01.2004",
+      "01.01.2002",
+      "01.07.2003"
+    ],
+    correct: [0]
+  },
+  {
+    id: "abf_02_begriffe_betriebliche_altersvorsorge",
+    text: "2) Welche der angeführten Begriffe zählen zur Betrieblichen Altersvorsorge? (immer genau lesen!)",
+    options: [
+      "Pensionskasse/BKV",
+      "Direkte Leistungszusage Firmenpension",
+      "Betriebliche Kreditbesicherung",
+      "Abfertigungsvorsorge alt/neu"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "abf_03_abfertigung_alt_besteuerung",
+    text: "3) Wie hoch ist die Abfertigungszahlung im Abfertigungssystem alt besteuert?",
+    options: [
+      "6%",
+      "12%",
+      "0%",
+      "Wird gemeinsam mit der gesetzlichen Pensionszahlung besteuert!"
+    ],
+    correct: [0]
+  },
+  {
+    id: "abf_04_rueckdeckungsversicherung_richtig",
+    text: "4) Abfertigung alt „Rückdeckungsversicherung“ – welche Aussagen sind richtig?",
+    options: [
+      "Anspruch richtet sich gegen Arbeitgeber",
+      "Unternehmen (Bilanzierer ist verpflichtet Rückstellungen zu bilden)",
+      "Bei Kündigung erhält Arbeitgeber das einbezahlte Kapital retour",
+      "Versicherung leistet an AN"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "abf_05_direkte_leistungszusage_max_zusatzpension",
+    text: "5) Wie viel darf bei einer direkten Leistungszusage die maximale Zusatzpension sein?",
+    options: [
+      "max. 80% des letzten Aktivbezuges",
+      "Firmenpension + Zusatzpension darf letzten Verdienst nicht übersteigen",
+      "FP + Zusatzpension in beliebiger Höhe",
+      "Unbegrenzte Höhe"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "abf_06_pensionsrueckdeckungsversicherung_warum",
+    text: "6) Warum sollte die Firma bei der Pension eine Pensionsrückdeckungsversicherung abschließen?",
+    options: [
+      "Damit die Liquidität beim Leistungszeitpunkt vorhanden ist",
+      "Um biometrische Risiken (Todesfallrisiko) abzudecken",
+      "Um die Kosten einer Pensionszusage kalkulierbarer zu machen",
+      "Damit für künftige Kreditaufnahme eine Besicherung vorhanden ist (gesetzlich verboten)"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "abf_07_abfertigung_neu_richtig",
+    text: "7) Welche der folgenden Aussagen zur Abfertigung neu sind richtig?",
+    options: [
+      "Anspruch besteht bei jeder Art der Beendigung (Rucksackprinzip)",
+      "Gilt auch für Selbstständige und Gewerbetreibende ab 2008",
+      "DN erwirbt sofort Anwartschaft auf Abfertigung",
+      "Auszahlung als Kapitalbetrag 6% Lohnsteuer"
+    ],
+    correct: [0, 1, 2, 3]
+  },
+  {
+    id: "abf_08_vorteile_abfertigungsauslagerungsversicherung",
+    text: "8) Welche sind Vorteile der Abfertigungsauslagerungsversicherung in der Abfertigung alt?",
+    options: [
+      "Keine Versicherungssteuer?",
+      "Wegfall der Rückstellung",
+      "Bei Selbstkündigung des MA erhält Firma Geld retour",
+      "Privatausgabe"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "exp_01_info_auslandsgeschaeft",
+    text: "1) Das Auslandsgeschäft bietet Chancen und Risiken. Wer hilft Kunden wie Banken Informationen über den potenziellen Geschäftspartner zu bekommen?",
+    options: [
+      "Expertenfonds (Bankauskunft)",
+      "Internet",
+      "Büroauskunfteien",
+      "Firmenbücher",
+      "OeKB"
+    ],
+    correct: [0, 2, 3]
+  },
+  {
+    id: "exp_02_rbg_service",
+    text: "2) Die RBG bietet den Exporteuren umfangreiches Service wie",
+    options: [
+      "Begleitung bei Auslandsinvestitionen",
+      "Günstige Exportkredite",
+      "Auslandszahlungsverkehrsabwicklung",
+      "Informationsbeschaffung und Beratung",
+      "Erstellung von Ratings für Geschäftspartner"
+    ],
+    correct: [0, 1, 3]
+  },
+  {
+    id: "exp_03_teilnehmer_exportkreditversicherung",
+    text: "3) Die wesentlichen österreichischen Teilnehmer am Exportkreditversicherungsmarkt sind",
+    options: [
+      "die privaten Exportkreditversicherungen",
+      "die Österreichische Kontrollbank (OeKB)",
+      "die Österreichische Nationalbank (OeNB)",
+      "die Nationale Kreditversicherungsbank (NKVB)",
+      "die Finanzmarktaufsicht (FMA)"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "exp_04_private_kreditversicherer",
+    text: "4) Die privaten Kreditversicherer bieten Schutz für",
+    options: [
+      "Hauptsächlich Konsumgüter",
+      "politische Risiken",
+      "Länderrisiken über 2 Jahren",
+      "Hauptsächlich Investitionsgüter",
+      "Ausschließlich Auslandsgeschäfte"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "exp_05_haftungsuebernahme_bund",
+    text: "5) Die Haftungsübernahme des Bundes erfolgt in Form von",
+    options: [
+      "Exportrisikogarantien",
+      "Wechselbürgschaften",
+      "Eigenkapitalzuschüssen",
+      "unbedingte Finanzierungszusagen",
+      "Reduktion der Einfuhrumsatzsteuer"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "exp_06_exportgarantien_oekb",
+    text: "6) Die Exportgarantien der OeKB sind",
+    options: [
+      "durch Bearbeitungsentgelt und Garantieentgelt abgegolten",
+      "staatlich gefördert und damit unentgeltlich",
+      "staatlich und daher nicht an den OECD Consensus gebunden",
+      "im Wettbewerb mit privaten Kreditversicherern",
+      "vom Importland zu bezahlen"
+    ],
+    correct: [0]
+  },
+  {
+    id: "exp_07_exportrisikogarantien_absicherung",
+    text: "7) Welche Geschäfte werden durch die Exportrisikogarantien abgesichert?",
+    options: [
+      "Finanzierungsgeschäfte mit Auslandsbezug",
+      "Ausfuhrgeschäfte",
+      "Auslandsbeteiligungen",
+      "Warenimporte",
+      "Investitionsprojekte ausländischer Investoren für Österreich"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "exp_08_vorteile_haftungsuebernahme_bund",
+    text: "1) Welche Vorteile resultieren für den Exporteur aus der Haftungsübernahme durch den Bund?",
+    options: [
+      "leichterer Zugang zu Finanzierung",
+      "günstigere Finanzierung",
+      "Reduktion der Eigenkapitalhinterlegungskosten",
+      "Reduktion des Risikoaufschlages",
+      "weniger alternative Sicherheiten notwendig"
+    ],
+    correct: [0, 1, 2, 3, 4]
+  },
+  {
+    id: "exp_09_risiken_internationalisierung",
+    text: "2) Welche Risiken werden im Rahmen der Internationalisierung abgesichert?",
+    options: [
+      "Enteignung der Auslandsbeteiligung",
+      "Transferrisiken von Dividenden- oder Kapitalrückzahlungen",
+      "politische Risiken",
+      "Investitionen in Auslandsbeteiligungen bis 50%",
+      "Investitionen ausländischer KMUs im Inland bis zu 80%"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "exp_10_inkassoarten_dokumentengeschaeft",
+    text: "3) Welche Inkassoarten gibt es im Dokumentengeschäft?",
+    options: [
+      "Dokumente gegen Akzept",
+      "Dokumente gegen Zahlung",
+      "Dokumente gegen Garantie",
+      "Dokumente gegen Haftungsübernahme",
+      "Dokumente gegen Bankgarantie"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "exp_11_vorteile_akkreditiv_verkaeufer",
+    text: "4) Welche Vorteile hat das Dokumentenakkreditiv gegenüber dem Dokumenteninkasso für den Verkäufer?",
+    options: [
+      "Das Bonitätsrisiko des Importeurs ist durch Haftungsübernahme der eröffnenden Bank ausgeschaltet",
+      "Der Zahlungszeitpunkt ist fixiert",
+      "Zahlungsgarantie bei Vorlegen der konformen Dokumente",
+      "Durch die Verwendung des Akkreditivs kann der Verkäufer den Preis der gelieferten Waren erhöhen",
+      "Das Akkreditiv ist günstiger als das Inkasso"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "exp_12_auswirkungen_akkreditiv_bank",
+    text: "5) Welche Auswirkungen hat die Akkreditiveröffnung auf die eröffnende Bank?",
+    options: [
+      "Es entsteht ein Eventualobligo",
+      "Es sind für das Akkreditiv Eigenmittel zu unterlegen",
+      "Es empfiehlt sich Sicherheiten vom Kunden einzufordern",
+      "Es ist ein Akkreditivhaftungskonto anzulegen",
+      "Erst bei Vorlage der konformen Dokumente gibt es eine Auswirkung auf die eröffnende Bank"
+    ],
+    correct: [0, 1, 2, 3]
+  },
+  {
+    id: "exp_13_politische_risiken",
+    text: "6) Was versteht man unter politischen Risiken?",
+    options: [
+      "Transferbeschränkungen",
+      "Enteignung",
+      "Zerstörung des Unternehmens durch kriegerische Handlungen",
+      "Betrug durch den Kunden",
+      "Kundeninsolvenz"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "exp_14_beguenstigte_exportgarantien",
+    text: "7) Wer sind die Begünstigten der staatlichen Exportrisikogarantien?",
+    options: [
+      "Banken (G3, G9)",
+      "Exporteure (G1)",
+      "Österreichische Investoren im Ausland (G4)",
+      "Importeure (G5, G6)",
+      "Investoren aus dem Ausland (G2)"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "exp_15_exportfinanzierungstoepfe",
+    text: "8) Was sind die wesentlichen Exportfinanzierungstöpfe?",
+    options: [
+      "Exportfonds",
+      "OeKB-KRR (Kontrollbank-Refinanzierungsrahmen)",
+      "Exportfinanzierungsverfahren (EFV) der OeKB",
+      "OeKB-AFF (AusfuhrförderungsFonds I)",
+      "AWS Garantiefonds"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "exp_16_kmu_kriterien",
+    text: "9) Welche der nachfolgenden Kriterien sind für die Definition von KMUs relevant?",
+    options: [
+      "Umsatz von nicht mehr als 50 Mio. Euro pro Jahr",
+      "Bilanzsumme von nicht mehr als 43 Mio. Euro",
+      "Weniger als 350 Arbeitnehmer",
+      "Mehrheitlich im Besitz von einem oder mehreren KMU",
+      "Bilanzsumme von nicht mehr als 50 Mio. Euro"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "exp_17_krr_merkmale",
+    text: "10) Wesentliche Merkmale des Kontrollbank-Refinanzierungsrahmen sind:",
+    options: [
+      "für nicht KMU-Exporteure",
+      "für laufende, kurzfristige Exportforderungen",
+      "erfordert eine Wechselbürgschaft des Bundes",
+      "Bund übernimmt Kreditrisiko im Ausmaß von 80% des Kreditvolumens",
+      "wird über die Hausbank beantragt"
+    ],
+    correct: [0, 1, 2, 3, 4]
+  },
+  {
+    id: "exp_18_kreditarten_efv",
+    text: "11) Im Rahmen des Exportfinanzierungsverfahrens der OeKB gibt es folgende Kreditarten:",
+    options: [
+      "Beteiligungsfinanzierungen",
+      "Käuferkredite",
+      "Lieferantenkredite",
+      "Forderungsankäufe",
+      "Leasingfinanzierungen"
+    ],
+    correct: [0, 1, 2, 3]
+  },
+  {
+    id: "exp_19_initiative_dokumenteninkasso",
+    text: "12) Die Initiative beim Dokumenteninkasso geht von wem aus?",
+    options: [
+      "Exporteur",
+      "Inkassobank",
+      "Einreicherbank",
+      "Importeur",
+      "Eröffnende Bank"
+    ],
+    correct: [0]
+  },
+  {
+    id: "exp_20_teilnehmer_akkreditiv",
+    text: "13) Wesentliche Teilnehmer an der Akkreditivabwicklung sind?",
+    options: [
+      "Avisierende Bank",
+      "Begünstigter",
+      "Eröffnende Bank",
+      "Inkassobank",
+      "Einreicherbank"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "bv_01_zielgruppen_betriebliche_vorsorge",
+    text: "1) Welche der hier genannten Gruppen sind Zielgruppen der Betrieblichen Vorsorge?",
+    options: [
+      "Selbstständige Gewerbetreibende und Freiberufler",
+      "Mitarbeiter von Betrieben",
+      "Unternehmen und Betriebe",
+      "Geschäftsführer und leitende Angestellte",
+      "Studenten",
+      "Pensionsisten"
+    ],
+    correct: [0, 1, 2, 3]
+  },
+  {
+    id: "bv_02_begriffe_betriebliche_vorsorge",
+    text: "2) Welche der angeführten Begriffe zählen zu den Betrieblichen Vorsorgemöglichkeiten?",
+    options: [
+      "Abfertigungsvorsorge",
+      "Zukunftssicherung",
+      "Pensionsvorsorge",
+      "Kreditbesicherung",
+      "Haushaltsversicherung",
+      "prämienbegünstigte Zukunftsvorsorge"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "bv_03_existenzgefaehrdende_risiken",
+    text: "3) Welche der unterhalb genannten Risiken können für ein Unternehmen existenzgefährdend sein?",
+    options: [
+      "Leitungswasserschaden",
+      "Feuer",
+      "Unfall",
+      "Betriebsunterbrechung",
+      "Pensionierung einer wichtigen Führungskraft oder eines Experten",
+      "Liquiditätsengpass"
+    ],
+    correct: [0, 1, 2, 3]
+  },
+  {
+    id: "bv_04_motive_betriebliche_vorsorge",
+    text: "4) Welche grundsätzlichen Motive können Sie in Bezug auf Betriebliche Vorsorge bei einem Dienstgeber ansprechen?",
+    options: [
+      "Steuersparen",
+      "Rückdeckung/Auslagerung von Verpflichtungen an Dienstnehmer",
+      "Bindung von Schlüsselkräften",
+      "eigene Pensionsvorsorge",
+      "Kreditbesicherung"
+    ],
+    correct: [0, 1, 2, 3]
+  },
+  {
+    id: "bv_05_vorteile_auslagerungsversicherung",
+    text: "5) Welches sind die wichtigsten Vorteile der Auslagerungsversicherung für den Arbeitgeber?",
+    options: [
+      "steuerfreie Wertzuwächse in der Versicherung",
+      "bei Selbstkündigung des Mitarbeiters erhält die Firma das Geld zurück",
+      "keine Versicherungssteuer",
+      "Rückstellungen müssen weitergeführt werden",
+      "Prämie ist Privatausgabe"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "bv_06_mitarbeiter_abfertigung_alt",
+    text: "6) Für welche Mitarbeiter im Abfertigung-Alt-System ist es sinnvoll, eine Versicherung abzuschließen?",
+    options: [
+      "angestellte Familienmitglieder",
+      "Stammpersonal",
+      "Fluktuationspersonal",
+      "Dienstverhältnisse nach dem 1.1.2003"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "bv_07_stichtag_abfertigung_alt_neu",
+    text: "7) Welches war der Stichtag Abfertigung Alt/Neu?",
+    options: [
+      "1.1.2003",
+      "1.1.2007",
+      "1.1.2000"
+    ],
+    correct: [0]
+  },
+  {
+    id: "bv_08_pensionsvorsorge_formen",
+    text: "8) Welche der folgenden Vorsorgen zählen zur Betrieblichen Pensionsvorsorge?",
+    options: [
+      "Betriebliche Kollektivversicherung",
+      "Pensionskassenvorsorge",
+      "Pensionsvorsorge des Arbeitgebers"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "bv_09_zielgruppen_pensionszusagen",
+    text: "9) Welches sind die Zielgruppen für Pensionszusagen?",
+    options: [
+      "Geschäftsführer",
+      "leitende Angestellte",
+      "geringfügig Beschäftigte"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "bv_10_vorteile_bkv",
+    text: "10) Welche Vorteile bietet die Betriebliche Kollektivversicherung?",
+    options: [
+      "sichere Veranlagung",
+      "fixe Mindestverzinsung",
+      "Rententafeln werden lfd. angepasst",
+      "AG kann eine Unverfallbarkeit von bis zu 5 Jahren vereinbaren"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "bv_11_versicherungssteuer_25",
+    text: "11) Bei welchen nachstehenden Instrumenten der betrieblichen Altersvorsorge gilt die niedrigere Versicherungssteuer in Höhe von 2,5%?",
+    options: [
+      "Betriebliche Kollektivversicherung",
+      "Pensionskassenzusagen",
+      "Zukunftssicherung",
+      "Pensionszusage mit Rückdeckungsversicherung"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "bv_12_rucksack_prinzip",
+    text: "12) Was bedeutet „Rucksack-Prinzip“?",
+    options: [
+      "Mitarbeiter behält Ansprüche nach Beendigung des Dienstverhältnisses",
+      "Mitarbeiter muss seine Ansprüche an das Unternehmen zedieren",
+      "Unternehmen trägt das Risiko der Kursschwankungen"
+    ],
+    correct: [0]
+  },
+  {
+    id: "bv_13_vertragspartner_pensionskasse",
+    text: "1) Wer sind die Vertragspartner (beteiligte Personen) im Fall einer Pensionskassenzusage, wenn in diesem Unternehmen ein Betriebsrat tätig ist?",
+    options: [
+      "Der Betriebsrat",
+      "Der Arbeitgeber",
+      "Die Pensionskasse",
+      "Die Finanzmarktaufsicht"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "bv_14_abfertigung_neu_gruppen",
+    text: "2) Für welche Gruppen gilt die Abfertigung neu?",
+    options: [
+      "Arbeiter, Angestellte, Lehrlinge, deren Dienstverhältnis im Jahr 2003 begonnen hat",
+      "Gewerbetreibende",
+      "Vertragsbedienstete mit Dienstantritt im Jahr 2000",
+      "Beamte"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "bv_15_pensionskasse_steuer_sv",
+    text: "3) Pensionskasse und Betriebliche Kollektivversicherung: Wie werden die Beiträge des Arbeitgebers beim Arbeitnehmer lohnsteuerlich und sozialversicherungsrechtlich behandelt?",
+    options: [
+      "lohnsteuerfrei, sozialversicherungsfrei",
+      "lohnsteuerpflichtig, sozialversicherungspflichtig",
+      "lohnsteuerpflichtig, sozialversicherungsfrei",
+      "lohnsteuerfrei, sozialversicherungspflichtig"
+    ],
+    correct: [0]
+  },
+  {
+    id: "bv_16_leistungen_pensionskasse",
+    text: "4) Pensionskasse und Betriebliche Kollektivversicherung: Welche Leistungen müssen vertraglich vereinbart werden?",
+    options: [
+      "Witwen/Witwerpension",
+      "Alterspension",
+      "Waisenpension",
+      "Berufsunfähigkeitspension"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "bv_17_rucksack_prinzip_geltung",
+    text: "5) Wo gilt das Rucksack-Prinzip?",
+    options: [
+      "§3/1/15 EStG",
+      "Abfertigung neu",
+      "Pensionskasse",
+      "Abfertigung Alt",
+      "Abfertigungsrückdeckung"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "bv_18_unterschiede_pk_bkv",
+    text: "6) Pensionskasse und Betriebliche Kollektivversicherung unterscheiden sich in einigen Bereichen - welche der folgenden Bereiche sind unterschiedlich geregelt?",
+    options: [
+      "Unverfallbarkeitsfrist aus Arbeitgeberbeiträgen",
+      "Höhe der garantierten Pension",
+      "Obergrenze der Betriebsausgabenabzugsfähigkeit der Arbeitgeberbeiträge im leistungsorientierten Modell",
+      "Obergrenze der Betriebsausgabenabzugsfähigkeit der Arbeitgeberbeiträge im prämienorientierten Modell",
+      "Steuerliche Behandlung der Arbeitgeberbeiträge für den Arbeitnehmer"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "bv_19_verwendung_unverfallbarkeit",
+    text: "7) Pensionskasse und Betriebliche Kollektivversicherung: Welche Möglichkeiten hat der Arbeitnehmer über seinen Unverfallbarkeitsbetrag zu verfügen?",
+    options: [
+      "Beitragsfrei in der Pensionskasse bzw. Versicherung stehen lassen",
+      "Weiterzahlen mit eigenen Beiträgen",
+      "Übertragung auf einen privaten Wohnbausparvertrag"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "bv_20_abfertigung_neu_definition",
+    text: "8) Was ist unter „Abfertigung neu“ zu verstehen, was von den unten angeführten Punkten gilt?",
+    options: [
+      "Anspruch auf Auszahlung direkt an die Betr. Vorsorgekasse, nicht an den Dienstgeber",
+      "gilt für selbstständige und Gewerbetreibende seit 01.01.2008",
+      "Rucksack-Prinzip",
+      "gilt automatisch für privatrechtliche Dienstverhältnisse mit Beginn nach dem 31.12.2002",
+      "betrifft Mitarbeiter in Saisonbetrieben mit Wiedereinstellungszusage",
+      "Dienstnehmer erwirbt sofort Anspruch"
+    ],
+    correct: [0, 1, 2, 3, 4, 5]
+  },
+  {
+    id: "bv_21_versicherung_abfertigung_alt",
+    text: "9) Welche Versicherungslösungen können Sie einem Dienstgeber anbieten, der noch Mitarbeiter mit Anspruch auf Abfertigung alt beschäftigt?",
+    options: [
+      "Auslagerungsversicherung",
+      "Abfertigungsrückdeckungsversicherung",
+      "Pensionskasse",
+      "Versicherung gegen Schwankungen der Wertpapierdeckung",
+      "Betriebliche Kollektivversicherung"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "bv_22_sparformen_abfertigung_alt",
+    text: "10) Kann auch mit Sparformen - anstelle einer Versicherungslösung - für die Abfertigungsverpflichtung nach „Abfertigung alt“ vorgesorgt werden?",
+    options: [
+      "ja",
+      "nein"
+    ],
+    correct: [0]
+  },
+  {
+    id: "bv_23_instrumente_betriebliche_vorsorge",
+    text: "11) Welche der angeführten Instrumente sind Möglichkeiten der Betrieblichen Vorsorge?",
+    options: [
+      "§3/1/15a EStG - Modelle",
+      "Abfertigungsvorsorge",
+      "Pensionskassenvereinbarung",
+      "Risikoversicherung",
+      "Kollektivversicherung",
+      "Abfertigung neu",
+      "Vinkulierung"
+    ],
+    correct: [0, 1, 2, 3, 4, 5]
+  },
+  {
+    id: "bv_24_gruppenbildung_vorsorge",
+    text: "12) Bei welchen Versicherungslösungen der Betrieblichen Vorsorge sind objektive Gruppenbildungen notwendig?",
+    options: [
+      "Betriebliche Kollektivversicherung",
+      "§3/1/15a EStG - Gehaltsumwandlung",
+      "Pensionskassenlösung",
+      "§3/1/15a EStG - Gehaltserhöhung",
+      "Pensionszusagen",
+      "Abfertigungsrückdeckung"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "bv_25_direktversicherung_315a",
+    text: "13) Aussagen zur Direktversicherung nach §3/1/15a EStG – welche stimmen?",
+    options: [
+      "Die steuerliche Begünstigung für Direktversicherungen nach §3/1/15a EStG ist mit EUR 300,-/Jahr begrenzt",
+      "Die steuerliche Begünstigung für Direktversicherungen nach §3/1/15a EStG kann gleichzeitig für eine Pensionsversicherung oder für eine Krankenversicherung genutzt werden.",
+      "Die Beiträge zur Direktversicherung nach §3/1/15a EStG sind mit 10,25% der Gehaltssumme begrenzt",
+      "Direktversicherung nach §3/1/15a EStG und Abfertigungs-Rückdeckungsversicherung werden beim Arbeitgeber steuerlich gleich behandelt"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "bav_26_direktversicherung_ag",
+    text: "1) Welche der Aussagen treffen zu?",
+    options: [
+      "Arbeitgeber nutzen gerne Direktversicherungen nach §3/1/15a EStG, weil sie kostenneutral eingeführt werden können",
+      "Arbeitgeber nutzen gerne Direktversicherungen nach §3/1/15a EStG, weil die Auszahlung direkt durch die Versicherung erfolgt",
+      "Arbeitgeber nutzen gerne die Direktversicherungen nach §3/1/15a EStG, weil bis zu EUR 4000,- pro Jahr begünstigt sind",
+      "Arbeitgeber nutzen gerne die Direktversicherungen nach §3/1/15a EStG, weil keinerlei Differenzierungskriterien für die Mitarbeiterauswahl zu berücksichtigen sind"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "bav_27_direktversicherung_mitarbeiter",
+    text: "2) Versetzen Sie sich bitte in die Situation eines Mitarbeiters einer Schlosserei. Welche der Aussagen können Sie bejahen?",
+    options: [
+      "Für Mitarbeiter ist die Direktversicherung nach §3/1/15a EStG sehr vorteilhaft, weil für EUR 300 Jahresbeitrag keine Lohnsteuer anfällt",
+      "Für Mitarbeiter ist die Direktversicherung nach §3/1/15a EStG sehr vorteilhaft, weil die Kapitalabfindung aus einer derartigen Lebensversicherung lohnsteuerfrei ist.",
+      "Für Mitarbeiter ist die Direktversicherung nach §3/1/15a EStG keinesfalls vorteilhaft, weil keinerlei steuerliche und abgabenrechtliche Begünstigungen für den Mitarbeiter gelten."
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "bav_28_versicherungen_315a",
+    text: "3) Welche Arten von Versicherungen können im Rahmen von §3/1/15a EStG genutzt werden?",
+    options: [
+      "Er- und Ablebensversicherung",
+      "Unfallversicherung",
+      "Rentenversicherung",
+      "Haushaltsversicherung"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "bav_29_abfertigung_mitarbeiter",
+    text: "4) Versetzen Sie sich in die Situation eines Mitarbeiters einer Schlosserei. Welche dieser Aussagen können Sie bejahen?",
+    options: [
+      "Spätestens bei Pensionsantritt bekommt man seine Abfertigung ausbezahlt",
+      "Die Auszahlung der Abfertigung als Einmalbetrag wird steuerlich in der Abfertigung Alt und aus der Vorsorgekassa (Abfertigung neu) gleich behandelt",
+      "Sowohl bei der Abfertigung alt und Abfertigung neu kann auch bei Selbstkündigung der Anspruch zum neuen Arbeitgeber mitgenommen werden",
+      "Jemand, der 2010 zu arbeiten beginnt, kann mit dem Arbeitgeber vereinbaren, ob für ihn Abfertigung Alt oder Neu gelten soll"
+    ],
+    correct: [0]
+  },
+  {
+    id: "bav_30_vorsorgekasse_verfuegung",
+    text: "5) In welcher der folgenden Situationen kann man über sein Kapital in der Vorsorgekassa verfügen?",
+    options: [
+      "5 Beitragsjahre sind vergangen, das Dienstverhältnis wurde einvernehmlich beendet",
+      "Der Mitarbeiter verstirbt nach 2 Beitragsjahren",
+      "Seit 1 ½ Jahren wurden Beiträge gezahlt, der Mitarbeiter wurde vom Arbeitgeber gekündigt",
+      "Seit 6 Jahren wurden Beiträge gezahlt, der Mitarbeiter beendet das Dienstverhältnis wegen eines besseren Jobangebots",
+      "Seit 1 Jahr wurden Beiträge gezahlt, der Mitarbeiter wurde unverschuldet fristlos entlassen"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "bav_31_uebertritt_abfertigung",
+    text: "6) Ihr Arbeitgeber bietet Ihnen einen Übertritt von der Abfertigung Alt in die neue Vorsorgekasse an. Welche seiner Aussagen sind richtig?",
+    options: [
+      "Der Arbeitgeber kann allen Mitarbeitern anbieten, die bestehenden Alt-Abfertigungsansprüche einzufrieren und ab dem nächsten 1.1. in die Vorsorgekasse einzutreten",
+      "Arbeitgeber und Arbeitnehmer legen die Höhe des Übertragungsbetrages einvernehmlich fest",
+      "Der Arbeitgeber kann alle weiblichen Beschäftigten vom Übertrittsangebot in die Vorsorgekasse ausschließen",
+      "80% der Abfertigungsrückstellungen sind als Übertragungsbetrag gesetzlich geregelt"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "bav_32_steuerlicher_anreiz_an",
+    text: "7) Der steuerliche Anreiz für Betriebliche Altersvorsorge besteht für den Arbeitnehmer darin,",
+    options: [
+      "dass Wertzuwächse (Pensionskasse, BKV, Direktversicherung) für den Arbeitnehmer steuerfrei sind",
+      "dass in der Anwartschaftsphase die Leistungen des Arbeitgebers für den Arbeitnehmer steuerfrei sind (Steueraufschub)",
+      "dass Beiträge/Prämien des Arbeitnehmers mit einer staatlichen Prämie gefördert werden oder als Sonderausgaben geltend gemacht werden können",
+      "dass es aufgrund eines Steueraufschubs immer zu einer Steuerersparnis kommt",
+      "dass die Leistungen aus der Betrieblichen Altersvorsorge (Rentenphase) steuerfrei bleiben."
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "bav_33_anreiz_ag",
+    text: "8) Der Anreiz für betriebliche Altersvorsorge besteht für den Arbeitgeber darin,",
+    options: [
+      "dass qualifizierte Mitarbeiter an das Unternehmen gebunden werden",
+      "dass abhängig von der Ausgestaltung der BAV eine Bindung von Mitarbeitern sogar bis zu Pensionsantritt möglich ist",
+      "dass ein Unternehmen mit BAV eine höhere Attraktivität am Arbeitsmarkt hat als ein Unternehmen ohne BAV",
+      "dass PK-Beiträge bzw. BKV-Prämien als Betriebsausgabe absetzbar sind, ohne dass Lohnnebenkosten anfallen",
+      "ein Teil der Kosten als staatliche Prämie an den Arbeitgeber refundiert werden"
+    ],
+    correct: [0, 1, 2, 3]
+  },
+  {
+    id: "bav_34_vorteile_pensionszusage",
+    text: "9) Für den Arbeitgeber besteht der Vorteil einer Pensionszusage im Vergleich zu einer Pensionskassenzusage darin,",
+    options: [
+      "dass im Hinblick auf die Gleichbehandlung weniger strenge Regeln gelten",
+      "dass eine stärkere Mitarbeiterbindung erreicht werden kann",
+      "dass auch wesentlich beteiligte Geschäftsführer sinnvoll begünstigt werden können",
+      "dass steuerliche Vorteile bestehen"
+    ],
+    correct: [0, 1, 2, 3]
+  },
+  {
+    id: "bav_35_rueckdeckungsversicherung",
+    text: "10) Eine Rückdeckungsversicherung zu einer Pensionszusage",
+    options: [
+      "dient auch zur Absicherung des Konkursrisikos des Unternehmens und ist an den Begünstigten zu verpfänden",
+      "dient zur Risikoauslagerung und zur Absicherung der für die Pensionszahlungen erforderlichen Liquidität",
+      "führt über die gesamte Laufzeit betrachtet zu Steuervorteilen für das Unternehmen",
+      "ist gesetzlich vorgeschrieben (Wertpapierdeckung)"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "bav_36_optionen_pensionszusage",
+    text: "11) Im Fall einer Pensionszusage gibt es bei Pensionsantritt die Option",
+    options: [
+      "eine Übertragung an die BKV/Pensionskasse vorzunehmen",
+      "auf eine steuerbegünstigte Pensionsabfindung",
+      "eine steuerfreie Pension vom Unternehmen zu beziehen"
+    ],
+    correct: [0]
+  }
+  ,{
+    id: "kr_01_kontokorrent_abm",
+    text: "1) Bei der ABM GmbH steht die Verlängerung der aktuellen Kontokorrentkreditlinie über € 40.000,00 an. Um saisonale Umsatzschwankungen liquiditätsmäßig besser abfedern zu können, möchte der Geschäftsführer, der auch Mehrheitsgesellschafter der ABM GmbH ist, den Rahmen auf € 50.000,00 erhöhen. Der zur Verlängerung anstehende Kontokorrentkredit ist mit einer einverleibten HBH über € 52.000,00 auf der Privatliegenschaft des Geschäftsführers besichert. Die Liegenschaft hat einen Verkehrswert von € 470.000,00, ist mit einem Belastungs- und Veräußerungsverbot zugunsten der Ehefrau des Geschäftsführers belastet, ansonsten lastenfrei. Der Vorstand/die Geschäftsleitung beschließt die Verlängerung und die Aufstockung des Kontokorrentkredites zu genehmigen, allerdings nur auf besicherter Basis. Was ist zu beachten, was ist zu tun?",
+    options: [
+      "Deckung durch Verkehrswert bei Risikoabschlag von 30% ausreichend, auch bei neuem Rahmen (Belehnwert)",
+      "je nach internen Vorgaben allerdings geforderte Überdeckungserfordernis beachten",
+      "HBH bereits eingetragen, daher Zustimmung Gattin zu Rahmenerhöhung nicht nötig (Sachhaftung)",
+      "Zustimmung etwaiger Sicherheitengeber nötig (GF)",
+      "verbotene Einlagenrückgewähr nicht relevant, da Sicherheit von „oben“"
+    ],
+    correct: [0, 1, 2, 3, 4]
+  },
+  {
+    id: "kr_02_konkurs_anfechtung_hypothek",
+    text: "2) Die RB räumt der ABM GmbH einen Abstattungskredit über EUR 300.000,00 ein und nimmt als Sicherheit eine einverleibungsfähige Höchstbetragshypothek über € 390.000,00 herein, die simultan auf der Betriebsliegenschaft und der Privatliegenschaft des GmbH-Geschäftsführers eingetragen werden kann. Nach vier Jahren Kreditlaufzeit verschlechtern sich die Unternehmenskennzahlen. Die RB trägt die Höchstbetragshypothek auf der Betriebsliegenschaft und auf der Privatliegenschaft des Geschäftsführers ein. 10 Monate danach wird über das Vermögen der ABM GmbH das Konkursverfahren eröffnet. Nach der Prüfungstagsatzung tritt der Masseverwalter an Sie heran und fordert Sie auf, das vor 10 Monaten eingetragene Pfandrecht zu löschen, andernfalls würde er eine Anfechtungsklage gegen die RB einbringen. Wie beurteilen Sie die Prozessaussichten?",
+    options: [
+      "Prozessaussichten sind gut",
+      "§30 IO Frist bereits vorbei 12 Monate (Datum Kreditvertrag bereits 4 Jahre)",
+      "§31 IO gilt zwar das Datum der Eintragung der Hypothek, aber ebenfalls bereits über die Frist (6 Monate)",
+      "nachteiliges Rechtsgeschäft ebenso bereits 6 Monate"
+    ],
+    correct: [0, 1, 2, 3]
+  },
+  {
+    id: "kr_03_grundbuch_eintragung_pfandrecht",
+    text: "3) Sie sehen folgende Eintragung im Grundbuch: (in etwa: Schuldschein und Pfandurkunde, NGS, VuZZ usw. für RB EUR 30.316,40). Um welche Art der Eintragung handelt es sich? Welches Pfandrecht wurde hier eingetragen?",
+    options: [
+      "Festbetragshypothek samt NGS",
+      "Einverleibung einer FBH im C-Blatt, nur einmalig ausnutzbar, Kosten sind 1,2% der eingetragenen Summe"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "kr_04_festbetragshypothek_charakteristika",
+    text: "4) Sie sehen folgende Eintragung im Grundbuch: (in etwa: Schuldschein und Pfandurkunde, NGS, VuZZ usw. für RB EUR 30.316,40). Was sind die Charakteristika dieses Pfandrechtes und wie hoch sind die Kosten der Eintragung?",
+    options: [
+      "FBH ist mit einem bestimmten Kredit/Darlehen verknüpft und nicht wieder ausnutzbar. Die Kosten belaufen sich auf 1,2% der eingetragenen Summe (zzgl. Notargebühren und Grundbuchsgesuch sowie etwaige Bankgebühren). Bei Berücksichtigung als Vorlast ist der aktuell aushaftende Saldo zu berücksichtigen (Bankbestätigung vorlegen lassen).",
+      "FBH kann beliebig oft wieder ausgenutzt werden und ist nicht an ein bestimmtes Darlehen gebunden.",
+      "Die Eintragungskosten betragen 0,5% der Kreditsumme unabhängig vom Grundbuchseintrag.",
+      "Die Kosten richten sich ausschließlich nach dem Verkehrswert der Liegenschaft."
+    ],
+    correct: [0]
+  }
+  ,{
+    id: "exp_case_01_bangladesh_export",
+    text: "1) Ein Kunde in Bad Wimsbach-Heyharting möchte Waren nach Bangladesch exportieren. Was können Sie ihm anbieten?",
+    options: [
+      "Die Absicherung durch ein Dokumentenakkreditiv und Kanalisierung des L/C über die RLB/RBI",
+      "Ich erkundige mich in der RLB nach Exportkreditversicherungs- und Finanzierungsmöglichkeiten",
+      "Die RBG hat ihren Schwerpunkt in Süd- und Osteuropa, daher empfehle ich dem Kunden dorthin zu exportieren",
+      "Die RLB OÖ hat keine Repräsentanz in Bangladesch, daher schicke ich den Kunden zur RBI",
+      "Die RBI hat keine Repräsentanz in Bangladesch, daher haben wir hier keine Möglichkeiten"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "exp_case_02_bangladesh_absicherung",
+    text: "2) Ein Kunde in Kirchberg an der Pielach möchte regelmäßig Waren an verschiedene Abnehmer in Bangladesch mit einem Zahlungsziel von 60 Tagen exportieren. Wie kann er solche Geschäfte absichern?",
+    options: [
+      "Absicherung der wirtschaftlichen Risiken durch private Exportkreditversicherer",
+      "Absicherung der politischen Risiken durch private Exportkreditversicherer",
+      "Absicherung des Währungsrisikos durch Devisentermingeschäfte",
+      "Absicherung der marktfähigen Risiken durch die OeKB Exportgarantien",
+      "Absicherung des Währungsrisikos durch Zinsswaps"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "exp_case_03_lieferbedingungen_indien",
+    text: "3) Ein Kunde in Mitterstockstall möchte regelmäßig Waren nach Indien exportieren. Er möchte jedoch keinerlei Verpflichtungen beim Transport der Waren eingehen. Welche Lieferbedingungen werden Sie vorschlagen?",
+    options: [
+      "FCA",
+      "CFR",
+      "CIF",
+      "FOB",
+      "DDP"
+    ],
+    correct: [0]
+  },
+  {
+    id: "exp_case_04_export_grossbritannien",
+    text: "4) Ein Kunde aus Stadl-Hausruck exportiert exklusive Möbel nach Großbritannien. Die wirtschaftliche Situation macht ihm Sorgen. Was bieten Sie ihm an?",
+    options: [
+      "Die Akkreditivform Dokumente gegen Zahlung",
+      "Die Bankgarantieform Dokumente gegen Akzept",
+      "Eine Büroauskunft einzuholen",
+      "Die OeKB Exportrisikogarantie",
+      "Die Zahlung des Importeurs zu garantieren"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "exp_case_05_raiffeisen_auslandsgeschaeft",
+    text: "5) Ein neuer Kunde in Ihrer Raiffeisenbank zweifelt an der Kompetenz im Auslandsgeschäft. Womit können Sie ihn überzeugen?",
+    options: [
+      "Die RBI/RBG bietet ein breites Bankennetzwerk in Zentral- und Osteuropa an, teilweise sogar mit deutschsprachiger Betreuung vor Ort",
+      "Sie offerieren einen Gesprächstermin mit einem Spezialisten/Außenhandelsberater der RLB",
+      "Die Netzwerkbanken bieten schnellstmögliche Zahlungen bei Geschäften mit deren Kunden",
+      "Die Mitbewerber müssen ebenfalls Experten einschalten und haben oft nicht die Dichte an Netzwerkbanken wie Raiffeisen",
+      "Sie zeigen dem Kunden die umfassenden Informationen im Internet der RBI/RLB/ihrer RB"
+    ],
+    correct: [0, 1, 3, 4]
+  },
+  {
+    id: "exp_case_06_vertriebstochter_tschechien",
+    text: "6) Ein KMU-Kunde möchte zur Stärkung seines Vertriebs in Tschechien eine Vertriebstochter gründen. Was können Sie ihm empfehlen?",
+    options: [
+      "Kontoverbindung mit lokaler Raiffeisenbank",
+      "Beteiligungsgarantie der AWS",
+      "Finanzierungsgarantie der AWS mit einer Deckung bis zu 80%",
+      "Günstige Finanzierung in CHF",
+      "Nutzung der günstigen, direkten OeKB Exportfinanzierung"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "exp_case_07_import_lc",
+    text: "1) Ihr Kunde aus Oberpilsbach kauft seit vielen Jahren aus dem Ausland ein und sein Lieferant besteht nun erstmals auf ein Dokumentenakkreditiv. Was muss der Kunde dazu wissen?",
+    options: [
+      "Das Dokumentenakkreditiv sichert dem Lieferanten die Zahlung unabhängig von der Bonität des Käufers",
+      "Die Akkreditiveröffnung belastet den Haftungskreditrahmen des Importeurs",
+      "Die Absicherung der Qualität der Lieferung sollte über ein Qualitätszertifikat erfolgen",
+      "Zahlung erfolgt nur, wenn alle konformen Dokumente vorgelegt wurden",
+      "Ihr Kunde hat dafür die Sicherheit nur für einwandfreie Ware von der Bank belastet zu werden"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "exp_case_08_export_lc_worauf_achten",
+    text: "2) Worauf geben Sie Acht, wenn Ihr Kunde als Exporteur ein Akkreditiv mit seinem Käufer vereinbart?",
+    options: [
+      "Dass das Akkreditiv von der Akkreditivbank direkt über die RLB/RBI anvisiert wird",
+      "Dass er alle Dokumente akkreditivkonform einreicht",
+      "Dass die Kosten vom Auftraggeber/Käufer getragen werden",
+      "Dem Kunden gegebenenfalls das Währungsrisiko abzusichern",
+      "Dass er den Dokumentenvorlagetermin nicht um mehr als 90 Tage überzieht"
+    ],
+    correct: [0, 1, 2, 3]
+  },
+  {
+    id: "exp_case_09_garantie_asaka_bank",
+    text: "3) Ihr Kunde aus Zell am Moos hat für eine Lieferung nach Usbekistan die Garantie der Asaka Bank. Was können Sie gemeinsam mit der RLB überprüfen?",
+    options: [
+      "Ob die Bonität gut genug ist, dass die OeKB das wirtschaftliche oder politische Risiko der Bank garantieren würde",
+      "Die Echtheit der Garantie",
+      "Möglichkeiten der Inanspruchnahme der Garantie im Ernstfall",
+      "Kooperationsbereitschaft der Asaka Bank im Ernstfall",
+      "Übereinstimmung des Garantieinhalts mit Ihren vertraglichen Vereinbarungen"
+    ],
+    correct: [0, 1, 2]
+  },
+  {
+    id: "exp_case_10_strabag_finanzierung",
+    text: "4) Die Strabag plant das größte Wasserkraftwerk in der Osttürkei zu errichten. Welche Finanzierungsmöglichkeiten werden Sie besprechen?",
+    options: [
+      "Nutzung von Exportgarantien",
+      "Nutzung der Garantie G3 der OeKB zur direkten Finanzierung des türkischen Versorgungsunternehmens",
+      "Nutzung privater Kreditversicherungen zur Absicherung der wirtschaftlichen Risiken",
+      "Nutzung der Beteiligungsgarantie der OeKB",
+      "Nutzung der günstigen Finanzierungstöpfe des Exportkreditfonds"
+    ],
+    correct: [0, 1]
+  },
+  {
+    id: "exp_case_11_russland_bankgarantie",
+    text: "5) Ein Kunde kauft eine Werkzeugmaschine aus Russland und der Handelspartner möchte eine Bankgarantie. Was schlagen Sie vor?",
+    options: [
+      "Sie beauftragen die Garantie über die RLB NÖ-Wien",
+      "Die Raiffeisenbank St. Pölten stellt die Garantie für den russischen Kunden aus",
+      "Sie ersuchen den Kunden sich an die Spezialisten der RBI zu wenden",
+      "Sie eröffnen die Garantien gemeinsam mit der OeKB",
+      "Sie eröffnen die Garantie gemeinsam mit der privaten Kreditversicherung PRISMA"
+    ],
+    correct: [0]
+  },
+  {
+    id: "exp_case_12_serbien_garantie",
+    text: "6) Ein Kunde kauft von der Republik Serbien gebrauchte Sendeanlagen und die Forderung soll durch eine serbische Bankgarantie abgesichert werden. Welche Garantie wird verwendet?",
+    options: [
+      "Indirekte Garantie",
+      "Direkte Garantie",
+      "Direkte Garantie mit einer Avisobank",
+      "Exportgarantie der OeKB",
+      "Garantie durch eine private Exportversicherung"
+    ],
+    correct: [0]
+  },
+  {
+    id: "exp_case_13_oekb_deckung",
+    text: "7) Ein Anlagenbauer errichtet eine Anlage im Wert von EUR 20 Mio. in der Türkei. In welchen Bandbreiten liegen die wirtschaftliche Deckung und die Deckung für politische Risiken im Rahmen der OeKB Exportgarantien?",
+    options: [
+      "Bis zu EUR 19 Mio für wirtschaftliche Risiken und 19–20 Mio für politische Risiken",
+      "Bis zu EUR 15 Mio für wirtschaftliche Risiken und 15–18 Mio für politische Risiken",
+      "Bis zu EUR 10–15 Mio für wirtschaftliche Risiken und 19–20 Mio für politische Risiken",
+      "Bis zu EUR 19–20 Mio für wirtschaftliche Risiken und 14–19 Mio für politische Risiken",
+      "Bis zu EUR 19–20 Mio für wirtschaftliche Risiken und 19–20 Mio für politische Risiken"
+    ],
+    correct: [0]
+  },
+  {
+    id: "exp_case_14_exportfonds_zession",
+    text: "8) Im Rahmen eines Exportfondskredites ist als Besicherung ein Zessionsvertrag mit dem Exporteur zu schließen. Welche Aussagen stimmen?",
+    options: [
+      "Die Zession kann grundsätzlich in stiller Form erfolgen",
+      "Es dürfen keine Inlandsforderungen abgetreten werden",
+      "Forderungen werden bis zu einer Überfälligkeit von 12 Monaten als werthaltig anerkannt",
+      "Es dürfen nur kreditversicherte Forderungen abgetreten werden",
+      "Forderungen an verbundene Unternehmen werden prinzipiell nicht akzeptiert"
+    ],
+    correct: [0]
+  },
+  {
+    id: "exp_case_15_exportvolumen_ertrag",
+    text: "9) Die RLB NÖ-W hat ein gefördertes Exportkreditvolumen von EUR 150 Mio. Wie hoch ist der aus der Hausbankenspanne resultierende Ertrag?",
+    options: [
+      "0,75 Mio (0,5%)",
+      "1 Mio",
+      "1,5 Mio",
+      "0,5 Mio",
+      "0,25 Mio"
+    ],
+    correct: [0]
+  },
+  {
+    id: "exp_case_16_schokohasen_garantie",
+    text: "10) Ein risikoscheuer Kunde liefert erstmals 10.000 Schokohasen mit 90 Tagen Zahlungsziel nach Tschechien. Welche Garantie empfehlen Sie?",
+    options: [
+      "Zahlungsgarantie",
+      "Gewährleistungsgarantie",
+      "Bietungsgarantie",
+      "Liefer- oder Leistungsgarantie",
+      "Anzahlungsgarantie"
+    ],
+    correct: [0]
+  }
+];
+
+
+
+
+
+
+
+  /************************************************************
+   * 2) LOGIK (3-Stufen-System)
+   ************************************************************/
+  const STORAGE_KEY = "three_stage_quiz_v2_multi";
+
+  /** stageById: { [id]: 1|2|3 } */
+  let stageById = {};
+  let activeStage = null; // 1|2|3
+  let currentQuestion = null; // { q, shuffledKeys }
+
+  const el = (id) => document.getElementById(id);
+
+  function loadState(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(raw){
+        stageById = JSON.parse(raw) || {};
+      }
+    }catch(e){
+      stageById = {};
+    }
+
+    // Initial: alles Stufe 3, wenn nicht vorhanden
+    for(const q of QUESTIONS){
+      if(!(q.id in stageById)) stageById[q.id] = 3;
+    }
+    saveState();
+  }
+
+  function saveState(){
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(stageById));
+  }
+
+  function resetAll(){
+    stageById = {};
+    for(const q of QUESTIONS) stageById[q.id] = 3;
+    saveState();
+    activeStage = null;
+    currentQuestion = null;
+    renderStatus();
+    renderIdle();
+  }
+
+  function countByStage(stage){
+    let c = 0;
+    for(const q of QUESTIONS){
+      if(stageById[q.id] === stage) c++;
+    }
+    return c;
+  }
+
+  function getPool(stage){
+    return QUESTIONS.filter(q => stageById[q.id] === stage);
+  }
+
+  function shuffleArray(arr){
+    const a = arr.slice();
+    for(let i=a.length-1;i>0;i--){
+      const j = Math.floor(Math.random()*(i+1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function pickRandomFrom(arr){
+    return arr[Math.floor(Math.random() * arr.length)];
+  }
+
+  function renderStatus(){
+    el("countS3").textContent = countByStage(3);
+    el("countS2").textContent = countByStage(2);
+    el("countS1").textContent = countByStage(1);
+
+    el("totalCount").textContent = QUESTIONS.length;
+
+    if(activeStage === null){
+      el("activeStageLabel").textContent = "–";
+      el("poolCount").textContent = "0";
+    }else{
+      el("activeStageLabel").textContent = String(activeStage);
+      el("poolCount").textContent = String(getPool(activeStage).length);
+    }
+  }
+
+  function renderIdle(){
+    const qa = el("quizArea");
+    qa.innerHTML = `
+      <div class="notice">
+        Wähle oben eine Stufe (3/2/1), um zu starten.
+      </div>
+    `;
+  }
+
+  function renderEmptyPool(stage){
+    const qa = el("quizArea");
+    qa.innerHTML = `
+      <div class="notice">
+        In <strong>Stufe ${stage}</strong> sind aktuell <strong>keine</strong> Fragen.
+        <div style="margin-top:8px" class="small">
+          Tipp: Übe eine andere Stufe oder beantworte Fragen, damit welche in diese Stufe wandern.
+        </div>
+      </div>
+    `;
+  }
+
+  function startStage(stage){
+    activeStage = stage;
+    currentQuestion = null;
+    renderStatus();
+    nextQuestion();
+  }
+
+  function nextQuestion(){
+    if(activeStage === null){
+      renderIdle();
+      return;
+    }
+
+    const pool = getPool(activeStage);
+    renderStatus();
+
+    if(pool.length === 0){
+      renderEmptyPool(activeStage);
+      return;
+    }
+
+    const q = pickRandomFrom(pool);
+
+    // Antwortmöglichkeiten mischen
+    const optionKeys = q.options.map((_, idx) => idx);
+    const shuffledKeys = shuffleArray(optionKeys);
+
+    currentQuestion = { q, shuffledKeys };
+    renderQuestion();
+  }
+
+  function renderQuestion(){
+    const { q, shuffledKeys } = currentQuestion;
+    const qa = el("quizArea");
+
+    const answersHtml = shuffledKeys.map((origIdx) => {
+      const text = q.options[origIdx];
+      return `
+        <label class="answer" style="display:flex; gap:10px; align-items:flex-start;">
+          <input type="checkbox" data-origidx="${origIdx}" style="margin-top:2px;">
+          <span>${escapeHtml(text)}</span>
+        </label>
+      `;
+    }).join("");
+
+    const howMany = Array.isArray(q.correct) ? q.correct.length : 1;
+
+    qa.innerHTML = `
+      <div class="pill">Frage-ID: <strong>${q.id}</strong></div>
+      <div class="question">${escapeHtml(q.text)}</div>
+
+      <div class="small muted">Hinweis: Wähle <strong>${howMany}</strong> Antwort(en).</div>
+
+      <div class="answers">${answersHtml}</div>
+
+      <div class="row" style="margin-top:10px;">
+        <button class="btn primary" id="btnCheck">Antwort prüfen</button>
+      </div>
+
+      <div class="divider"></div>
+      <div class="small muted" id="feedback">Wähle eine oder mehrere Antworten und klicke „Antwort prüfen“.</div>
+    `;
+
+    el("btnCheck").addEventListener("click", handleCheckMulti);
+  }
+
+  function handleCheckMulti(){
+    if(!currentQuestion) return;
+
+    // Button deaktivieren, damit man nicht mehrfach "prüft"
+    const btn = document.getElementById("btnCheck");
+    if(btn) btn.disabled = true;
+
+    const { q } = currentQuestion;
+
+    const checkboxes = [...document.querySelectorAll('#quizArea input[type="checkbox"][data-origidx]')];
+    const picked = checkboxes
+      .filter(cb => cb.checked)
+      .map(cb => Number(cb.getAttribute("data-origidx")))
+      .sort((a,b) => a-b);
+
+    const correct = (q.correct || []).slice().sort((a,b) => a-b);
+
+    const isCorrect =
+      picked.length === correct.length &&
+      picked.every((v,i) => v === correct[i]);
+
+    const oldStage = stageById[q.id];
+    let newStage = oldStage;
+
+    if(isCorrect){
+      if(oldStage === 3) newStage = 2;
+      else if(oldStage === 2) newStage = 1;
+      else newStage = 1;
+    }else{
+      if(oldStage === 1) newStage = 2;
+      else if(oldStage === 2) newStage = 3;
+      else newStage = 3; // bleibt in 3
+    }
+
+    stageById[q.id] = newStage;
+    saveState();
+
+    // UI: sperren + markieren
+    checkboxes.forEach(cb => cb.disabled = true);
+
+    const labels = [...document.querySelectorAll("#quizArea label.answer")];
+    labels.forEach(label => {
+      const cb = label.querySelector("input[type='checkbox']");
+      const idx = Number(cb.getAttribute("data-origidx"));
+
+      const isRight = correct.includes(idx);
+      const wasPicked = cb.checked;
+
+      if(isRight) label.classList.add("good");
+      if(wasPicked && !isRight) label.classList.add("bad");
+    });
+
+    const fb = el("feedback");
+    fb.innerHTML = isCorrect
+      ? `✅ Richtig! Stufe: <strong>${oldStage}</strong> → <strong>${newStage}</strong>`
+      : `❌ Falsch. Stufe: <strong>${oldStage}</strong> → <strong>${newStage}</strong>`;
+
+    renderStatus();
+
+    // erst nach "Nächste Frage" weiter
+    currentQuestion = null;
+  }
+
+  function escapeHtml(s){
+    return String(s)
+      .replaceAll("&","&amp;")
+      .replaceAll("<","&lt;")
+      .replaceAll(">","&gt;")
+      .replaceAll('"',"&quot;")
+      .replaceAll("'","&#039;");
+  }
+
+  // Buttons
+  el("btnStage3").addEventListener("click", () => startStage(3));
+  el("btnStage2").addEventListener("click", () => startStage(2));
+  el("btnStage1").addEventListener("click", () => startStage(1));
+  el("btnNext").addEventListener("click", () => nextQuestion());
+  el("btnReset").addEventListener("click", () => {
+    const ok = confirm("Wirklich alles zurücksetzen? Dann sind alle Fragen wieder in Stufe 3.");
+    if(ok) resetAll();
+  });
+
+  // Init
+  loadState();
+  renderStatus();
+  renderIdle();
+</script>
+</body>
+</html>
